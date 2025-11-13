@@ -7,7 +7,10 @@
 
 import logging
 from typing import List, Union
+
+from langchain_community.embeddings import OllamaEmbeddings
 from openai import OpenAI
+
 from .. import config
 
 logger = logging.getLogger(__name__)
@@ -21,6 +24,8 @@ class EmbeddingService:
     
     _instance = None
     _client = None
+    _provider = None
+    _local_embedding_dimension = None
     
     def __new__(cls):
         """实现单例模式"""
@@ -32,11 +37,27 @@ class EmbeddingService:
         """初始化嵌入服务客户端"""
         if self._client is None:
             try:
+                self._provider = config.EMBEDDING_PROVIDER
+
+                if self._provider == "ollama":
+                    self._client = OllamaEmbeddings(
+                        model=config.LOCAL_EMBEDDING_MODEL_NAME,
+                        base_url=config.OLLAMA_BASE_URL,
+                    )
+                    logger.info(
+                        "嵌入服务初始化成功 - 使用本地 Ollama 模型: %s",
+                        config.LOCAL_EMBEDDING_MODEL_NAME,
+                    )
+                    logger.info("Ollama Base URL: %s", config.OLLAMA_BASE_URL)
+                    return
+
                 self._client = OpenAI(
                     api_key=config.DASHSCOPE_API_KEY,
                     base_url=config.EMBEDDING_API_BASE_URL
                 )
-                logger.info(f"嵌入服务初始化成功 - 模型: {config.EMBEDDING_MODEL_NAME}, 维度: {config.EMBEDDING_DIMENSION}")
+                logger.info(
+                    f"嵌入服务初始化成功 - 模型: {config.EMBEDDING_MODEL_NAME}, 维度: {config.EMBEDDING_DIMENSION}"
+                )
             except Exception as e:
                 logger.error(f"嵌入服务初始化失败: {e}")
                 raise
@@ -70,20 +91,29 @@ class EmbeddingService:
         cleaned_text = " ".join(text.split())
         
         try:
+            if (self._provider or config.EMBEDDING_PROVIDER) == "ollama":
+                embedding = self._client.embed_query(cleaned_text)
+                logger.debug(
+                    "文本向量化成功(本地 Ollama) - 文本长度: %s, 向量维度: %s",
+                    len(text),
+                    len(embedding),
+                )
+                return embedding
+
             # 使用配置的维度或默认维度
             embed_dim = dimensions or config.EMBEDDING_DIMENSION
-            
+
             # 调用API
             response = self._client.embeddings.create(
                 model=config.EMBEDDING_MODEL_NAME,
                 input=cleaned_text,
                 dimensions=embed_dim
             )
-            
+
             # 提取向量
             embedding = response.data[0].embedding
             logger.debug(f"文本向量化成功 - 文本长度: {len(text)}, 向量维度: {len(embedding)}")
-            
+
             return embedding
             
         except Exception as e:
@@ -119,19 +149,29 @@ class EmbeddingService:
             raise ValueError("没有有效的文本内容")
         
         try:
+            if (self._provider or config.EMBEDDING_PROVIDER) == "ollama":
+                embeddings = self._client.embed_documents(cleaned_texts)
+                if embeddings:
+                    logger.info(
+                        "批量向量化成功(本地 Ollama) - 文本数量: %s, 向量维度: %s",
+                        len(texts),
+                        len(embeddings[0]),
+                    )
+                return embeddings
+
             embed_dim = dimensions or config.EMBEDDING_DIMENSION
-            
+
             # 批量调用API
             response = self._client.embeddings.create(
                 model=config.EMBEDDING_MODEL_NAME,
                 input=cleaned_texts,
                 dimensions=embed_dim
             )
-            
+
             # 提取所有向量
             embeddings = [item.embedding for item in response.data]
             logger.info(f"批量向量化成功 - 文本数量: {len(texts)}, 向量维度: {len(embeddings[0])}")
-            
+
             return embeddings
             
         except Exception as e:
@@ -162,11 +202,25 @@ class EmbeddingService:
     
     def get_embedding_dimension(self) -> int:
         """返回当前配置的向量维度"""
+        if (self._provider or config.EMBEDDING_PROVIDER) == "ollama":
+            # Ollama 模型的向量维度固定，由模型决定
+            if self._local_embedding_dimension is None:
+                sample = self._client.embed_query("test")
+                self._local_embedding_dimension = len(sample)
+            return self._local_embedding_dimension
         return config.EMBEDDING_DIMENSION
     
     def get_model_info(self) -> dict:
         """返回模型信息"""
+        if (self._provider or config.EMBEDDING_PROVIDER) == "ollama":
+            return {
+                "provider": "ollama",
+                "model_name": config.LOCAL_EMBEDDING_MODEL_NAME,
+                "api_base": config.OLLAMA_BASE_URL,
+            }
+
         return {
+            "provider": "dashscope",
             "model_name": config.EMBEDDING_MODEL_NAME,
             "dimension": config.EMBEDDING_DIMENSION,
             "batch_size": config.EMBEDDING_BATCH_SIZE,

@@ -14,13 +14,18 @@ _THIS_FILE = Path(__file__).resolve()
 # parents[0]=app, [1]=backend, [2]=project-RAG-LLM
 PROJECT_ROOT = _THIS_FILE.parents[2]
 
-# --- 嵌入模型配置 (阿里云百炼 API) ---
-# 当前 嵌入和 LLM 聊天共用一个 API Key 和 Base URL
+# --- Ollama 本地部署配置 ---
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+
+# --- 嵌入模型配置 (阿里云百炼 API/本地 Ollama) ---
+# 当前 嵌入和 LLM 聊天共用一个 API Key 和 Base URL（云端模式）
 DASHSCOPE_API_KEY = os.getenv("DASHSCOPE_API_KEY")
 DASHSCOPE_API_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 
+EMBEDDING_PROVIDER = os.getenv("EMBEDDING_PROVIDER", "dashscope").lower()
 EMBEDDING_API_BASE_URL = DASHSCOPE_API_BASE_URL
-EMBEDDING_MODEL_NAME = "text-embedding-v4"
+EMBEDDING_MODEL_NAME = os.getenv("EMBEDDING_MODEL_NAME", "text-embedding-v4")
+LOCAL_EMBEDDING_MODEL_NAME = os.getenv("LOCAL_EMBEDDING_MODEL_NAME", "nomic-embed-text")
 
 # 向量维度配置 (text-embedding-v4支持多种维度)
 # 可选值: 64, 128, 256, 512, 768, 1024(默认), 1536, 2048
@@ -32,11 +37,14 @@ EMBEDDING_MAX_TOKENS = 8192  # 单次最大处理Token数
 
 
 # --- LLM配置 ---
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "dashscope").lower()
+
 # [更新] LLM 默认使用和嵌入相同的 Base URL
 LLM_API_BASE_URL = os.getenv("LLM_API_BASE_URL", DASHSCOPE_API_BASE_URL)
 
 # [更新] LLM 的模型名称，更新为 qwen-plus
 LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "qwen3-max")
+LOCAL_LLM_MODEL_NAME = os.getenv("LOCAL_LLM_MODEL_NAME", "qwen2:1.5b")
 
 # [新增] Qwen3 特定参数
 # Qwen3模型通过enable_thinking参数控制思考过程
